@@ -86,6 +86,7 @@ SW, CLK and DT land on three consecutive rows of the left header (VN, 34, 35), s
 | # | Name | What it shows |
 |---|---|---|
 | 0.. | *(coin)* Chart | One per tracked coin (up to `MAX_TRACKED_COINS`, 6 by default). Full-page candlestick chart (last ~24h, bucketed to 64 1px candles with no gap between them) with symbol/price/24h change scrolling on top. Bitcoin and Monero are tracked by default; add/remove coins from the config page |
+| *before last* | Time + Change | Current time (NTP-synced via `src/core/Clock`; timezone selectable in the menu's **Timezone** item, Eastern/NC by default) plus each tracked coin's 24h % change, green up / red down. Rows scroll vertically when there are more coins than fit; `--:--` until NTP syncs |
 | *last* | Onion Status | Small list of .onion service labels with an up/down dot each (mock data -- onion-uptime polling isn't wired up yet) |
 
 A QR code for the config page, its URL as text, and the currently joined network live under the menu's **Network** item instead of in this rotation -- see **Menu** below.
@@ -100,7 +101,7 @@ Each candle is 1px wide with no gap to the next (`PriceFeed::kCandleCount`, `src
 
 ## Menu (KY-040)
 
-While a screen is showing, turning the encoder switches directly between screens. Press it to open a small menu instead: **Screen**, **Brightness**, **Network**, **Back**. Turn to move the highlight, press to open that item. **Screen** and **Brightness** are editable values -- turn to change, press again to confirm and return to the list. **Network** is a view, not a value: it shows a QR code for the config page's current URL (`Net::configUrl()`), the URL as scrolling text, and whichever network reaches it -- the AP's SSID before a network is joined, the joined network's name after. Turning does nothing there; press to return to the list. Selecting **Back** (or pressing while it's highlighted) closes the menu and returns to the active screen. State lives in `src/core/Menu.cpp`; the Network view's drawing is in `src/core/NetworkView.cpp` (not a `Screen`, so it still works before any screen is dispatched -- see **WiFi** below); the encoder itself is read in `src/core/Encoder.cpp`.
+While a screen is showing, turning the encoder switches directly between screens. Press it to open a small menu instead: **Screen**, **Brightness**, **Timezone**, **Coin font**, **Network**, **Back** (the list scrolls once it outgrows the panel). Turn to move the highlight, press to open that item. **Screen**, **Brightness**, **Timezone** and **Coin font** are editable values -- turn to change, press again to confirm and return to the list. **Timezone** cycles POSIX timezone rules (UTC, US Eastern/Central/Mountain/Pacific with DST, Central EU), persisted in NVS and applied to the Time + Change screen immediately (`src/core/Clock.cpp`). **Coin font** picks the font for the coin rows on Time + Change (Tom Thumb, Picopixel, Org 01, Tiny 3x3, built-in 5x7, all 5x7 or smaller), with a live preview while editing; persisted in NVS, and rows are 2-3 per screen depending on the font's height (`src/core/Fonts.cpp`, the list at the top of that file is where to add more). **Network** is a view, not a value: it shows a QR code for the config page's current URL (`Net::configUrl()`), the URL as scrolling text, and whichever network reaches it -- the AP's SSID before a network is joined, the joined network's name after. Turning does nothing there; press to return to the list. Selecting **Back** (or pressing while it's highlighted) closes the menu and returns to the active screen. State lives in `src/core/Menu.cpp`; the Network view's drawing is in `src/core/NetworkView.cpp` (not a `Screen`, so it still works before any screen is dispatched -- see **WiFi** below); the encoder itself is read in `src/core/Encoder.cpp`.
 
 Without an encoder in hand, drive it over serial (`make monitor`): `<`/`>` turn, `c` clicks.
 
@@ -141,12 +142,19 @@ matrix-onion-tracker/
     │   ├── CoinStore.{h,cpp}              persisted list of tracked coins (NVS)
     │   ├── ConfigPortal.{h,cpp}           web page to add/remove networks/coins + captive-portal DNS/redirect
     │   ├── PriceFeed.{h,cpp}              polls CoinGecko for each tracked coin's price + OHLC on a background task
+    │   ├── Clock.{h,cpp}                  SNTP time sync + selectable timezone (NVS-persisted)
+    │   ├── Fonts.{h,cpp}                  selectable coin-row font (NVS-persisted)
     │   └── QrEncode.{h,c}                 vendored QR encoder (ricmoo/qrcode) -- the esp32 core ships its own qrcode.h on the same include path, so a library install of it would silently lose that name clash
     └── screens/                           one file per screen
         ├── CandlestickScreen.{h,cpp}       chart+overlay draw logic for one CoinStore slot
         ├── CoinChart.cpp                   registers MAX_TRACKED_COINS chart slots
+        ├── TimeCoins.cpp                  clock + per-coin 24h change rows, scrolls when crowded
         └── OnionStatus.cpp                 mock onion-service status list
 ```
+
+## Editor / LSP setup
+
+arduino-cli's own `build/compile_commands.json` indexes its preprocessed `build/sketch/` copies, so clangd can't match real sources and misparses the whole tree. Run `make compile-db` after building: `tools/gen-compile-db.py` rewrites the database onto the real files and adds the flags host clang needs for ESP32 headers (`-m32`, `-D__XTENSA__`, `-nostdinc`, toolchain includes). Two host-side quirks it works around: Nix's clangd wrapper injects glibc/gcc include paths even under `-nostdinc` (under `-m32` that dies on the absent `gnu/stubs-32.h`; `tools/lsp-shim/` shadows it), and the Xtensa-only flags (`-mlongcalls` & co.) are dropped. The generated `compile_commands.json` is gitignored.
 
 ## What's not implemented yet
 

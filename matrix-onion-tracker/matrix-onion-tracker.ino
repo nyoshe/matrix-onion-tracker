@@ -10,6 +10,8 @@
 // to add one -- see README.md for the full reference.
 
 #include "src/config.h"
+#include "src/core/Clock.h"
+#include "src/core/Fonts.h"
 #include "src/core/CoinStore.h"
 #include "src/core/ConfigPortal.h"
 #include "src/core/Encoder.h"
@@ -83,6 +85,8 @@ void setup() {
   Encoder::begin();
   NetworkStore::begin();
   Net::begin();
+  Clock::begin();
+  Fonts::begin();
   CoinStore::begin();
   ConfigPortal::begin();
   PriceFeed::begin();
@@ -104,7 +108,7 @@ void loop() {
   ConfigPortal::poll();
 
   Encoder::pollButton();
-  int steps = Encoder::takeSteps() + debugSteps;
+  int steps = -Encoder::takeSteps() + debugSteps;
   bool click = Encoder::takeClick() || debugClick;
   debugSteps = 0;
   debugClick = false;
