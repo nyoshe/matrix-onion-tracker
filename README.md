@@ -97,7 +97,7 @@ A QR code for the config page, its URL as text, and the currently joined network
 
 Each candle is 1px wide with no gap to the next (`PriceFeed::kCandleCount`, `src/core/PriceFeed.h`, matches the panel's 64px width); the high-low shadow draws at quarter brightness under the full-brightness open-close body, and the price is yellow (the symbol and % change stay white/green/red). CoinGecko's keyless tier only ever returns ~48-50 raw 30min candles for a day, so the thinnest ~16 of the 64 repeat their nearest raw candle rather than showing unique data -- there's no keyless endpoint with finer granularity to fill that in for real.
 
-**Onion links:** managed on the config page's **Onions** tab and persisted by `src/core/OnionStore` (NVS). For a hosted setup with no local checker, the default is `https://onion.live`. `src/core/OnionFeed` uses onion.live's `/verify?link=...` lookup to find the listed site's `/status/<site>` page, matches the saved onion hostname in that page's address rows, and reads its Up/Down state. It polls onion.live every 5 min but appends one local sample every 30 min, so fetches don't inflate the graph. Only sites listed by onion.live are supported; unlisted or retired addresses remain waiting for data. The previous LessKYC default is migrated to onion.live once; LessKYC remains supported by setting **Checker API** to `https://lesskyc.com/q/status.json`. LessKYC's top-level `services` array is matched by onion hostname, and one local sample is appended whenever `last_checked` changes; repeated fetches of an unchanged check are not counted twice. The firmware retains 64 samples per URL and calculates cumulative uptime while the ESP32 is active. Other JSON APIs can still be used: the API base is appended with `?url=<URL-encoded onion URL>` (or `&url=` when it already has a query string), and may return `up` or `status` (`up`/`online`), optional `uptime`/`uptime_30d`, and optional `history` as an array of 0/1 samples. Without `history`, the firmware adds each result to its own rolling history. Poll/retry timing and the default link cap are in `src/config.h`; the optional self-hosted checker is described below.
+**Onion links:** managed on the config page's **Onions** tab and persisted by `src/core/OnionStore` (NVS). The default is `https://onion.live`. `src/core/OnionFeed` uses onion.live's `/verify?link=...` lookup to find the listed site's `/status/<site>` page, matches the saved onion hostname in that page's address rows, and reads its Up/Down state. It polls onion.live every 5 min but appends one local sample every 30 min, so fetches don't inflate the history. Only sites listed by onion.live are supported; unlisted or retired addresses remain waiting for data. The previous LessKYC default is migrated to onion.live once; LessKYC remains supported by setting **Checker API** to `https://lesskyc.com/q/status.json`. LessKYC's top-level `services` array is matched by onion hostname, and one local sample is appended whenever `last_checked` changes; repeated fetches of an unchanged check are not counted twice. The firmware retains 64 samples per URL and calculates cumulative uptime while the ESP32 is active. Other JSON APIs can still be used: the API base is appended with `?url=<URL-encoded onion URL>` (or `&url=` when it already has a query string), and may return `up` or `status` (`up`/`online`), optional `uptime`/`uptime_30d`, and optional `history` as an array of 0/1 samples. Without `history`, the firmware adds each result to its own rolling history. Poll/retry timing and the default link cap are in `src/config.h`.
 **Switching:** turn the KY-040 to move directly through the screens; press the board's **BOOT** button to go to the next one. Over serial (`make monitor`), send `n` for next, `p` for previous, `l` to list them, or `0`–`9` to pick one. Send `d` to print the measured render frame rate. To rotate through them automatically, set `AUTO_CYCLE_MS` in `src/config.h`.
 
 ## Menu (KY-040)
@@ -160,25 +160,6 @@ matrix-onion-tracker/
 
 arduino-cli's own `build/compile_commands.json` indexes its preprocessed `build/sketch/` copies, so clangd can't match real sources and misparses the whole tree. Run `make compile-db` after building: `tools/gen-compile-db.py` rewrites the database onto the real files and adds the flags host clang needs for ESP32 headers (`-m32`, `-D__XTENSA__`, `-nostdinc`, toolchain includes). Two host-side quirks it works around: Nix's clangd wrapper injects glibc/gcc include paths even under `-nostdinc` (under `-m32` that dies on the absent `gnu/stubs-32.h`; `tools/lsp-shim/` shadows it), and the Xtensa-only flags (`-mlongcalls` & co.) are dropped. The generated `compile_commands.json` is gitignored.
 
-## Onion checker
-
-The ESP32 cannot speak the Tor protocol itself, so point the firmware at an
-external JSON API or run the included checker on a host that can reach Tor.
-With Tor's SOCKS proxy listening on `127.0.0.1:9050`, run:
-
-```sh
-cd onion-checker
-uv run --with 'requests[socks]' onion_checker.py
-```
-
-Then set the config page's **Checker API** base to
-`http://<checker-host>:8080/check`. `TOR_SOCKS_HOST`, `TOR_SOCKS_PORT`,
-`CHECKER_HOST`, `CHECKER_PORT`, and `CHECK_TIMEOUT_SECONDS` customize the
-checker. It returns `up`, `status`, `http_code`, `uptime`, and `history`;
-any HTTP response counts as reachable, while connection/Tor errors count as
-down. The firmware currently disables HTTPS certificate verification for
-external APIs, so use a trusted network or add certificate pinning/CA handling
-before exposing it to an untrusted network.
 
 ## Adding a screen
 
