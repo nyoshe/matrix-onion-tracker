@@ -2,13 +2,12 @@
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
-#include <HTTPClient.h>
-#include <WiFiClientSecure.h>
 #include <string.h>
 
 #include "../config.h"
 #include "CoinStore.h"
 #include "Net.h"
+#include "Http.h"
 
 namespace {
 
@@ -58,34 +57,7 @@ void syncEntries() {
 // Skips cert validation: this is public, read-only data, and pinning a root
 // CA would need upkeep as CoinGecko's cert rotates.
 bool httpGetJson(const String& url, JsonDocument& doc) {
-  WiFiClientSecure client;
-  client.setInsecure();
-
-  HTTPClient http;
-  if (!http.begin(client, url)) {
-    Serial.printf("PriceFeed: begin() failed for %s\n", url.c_str());
-    return false;
-  }
-
-  int code = http.GET();
-  if (code != 200) {
-    Serial.printf("PriceFeed: HTTP %d for %s\n", code, url.c_str());
-    http.end();
-    return false;
-  }
-
-  // getString(), not getStream(): HTTPClient de-chunks the body here, where
-  // a raw stream read can hand deserializeJson() chunk-size markers mixed
-  // into the JSON (CoinGecko chunks its responses).
-  String body = http.getString();
-  http.end();
-
-  DeserializationError err = deserializeJson(doc, body);
-  if (err) {
-    Serial.printf("PriceFeed: JSON parse failed: %s\n", err.c_str());
-    return false;
-  }
-  return true;
+  return Http::getJson(url, doc);
 }
 
 // One combined call for every tracked coin's price. Each coin's result is
@@ -198,6 +170,7 @@ void taskFn(void*) {
 }  // namespace
 
 void PriceFeed::begin() {
+  Http::begin();
   mutex = xSemaphoreCreateMutex();
   xTaskCreatePinnedToCore(taskFn, "PriceFeed", 12288, nullptr, 1, nullptr, 0);
 }

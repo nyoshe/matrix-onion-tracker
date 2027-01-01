@@ -68,6 +68,15 @@ constexpr int WIFI_MAX_SAVED_NETWORKS = 8;
 // screens/registry/NVS storage can all use plain static arrays.
 constexpr int MAX_TRACKED_COINS = 6;
 
+// ---- Onion links / uptime -------------------------------------------------
+constexpr int MAX_ONION_LINKS = 4;
+constexpr uint32_t ONION_POLL_INTERVAL_MS = 60000;
+constexpr uint32_t ONION_RETRY_DELAY_MS = 15000;
+constexpr uint32_t ONION_MIN_CALL_GAP_MS = 1000;
+constexpr uint32_t ONION_LIVE_POLL_INTERVAL_MS = 300000;
+constexpr uint32_t ONION_LIVE_SAMPLE_INTERVAL_MS = 1800000;
+constexpr const char* ONION_API_BASE = "https://onion.live";  // onion.live HTML status feed
+
 // ---- Price feed -----------------------------------------------------------------
 // CoinGecko's keyless tier shares ~5 requests/min per IP; this budgets for it.
 constexpr uint32_t PRICE_POLL_INTERVAL_MS = 60000;           // one combined call, every tracked coin

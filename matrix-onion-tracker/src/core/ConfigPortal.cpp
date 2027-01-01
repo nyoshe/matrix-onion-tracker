@@ -10,6 +10,7 @@
 #include "Net.h"
 #include "NetworkStore.h"
 #include "PriceFeed.h"
+#include "OnionStore.h"
 
 namespace {
 
@@ -83,10 +84,12 @@ const char kStyle[] =
     "border-radius:.25rem .25rem 0 0}"
     "#view-network:checked ~ .tabs label[for=view-network],"
     "#view-coins:checked ~ .tabs label[for=view-coins],"
+    "#view-onions:checked ~ .tabs label[for=view-onions],"
     "#view-settings:checked ~ .tabs label[for=view-settings]{background:#222;color:#fff}"
     ".panel{display:none}"
     "#view-network:checked ~ .panel-network,"
     "#view-coins:checked ~ .panel-coins,"
+    "#view-onions:checked ~ .panel-onions,"
     "#view-settings:checked ~ .panel-settings{display:block}"
     ".status{padding:.5rem .75rem;border-radius:.25rem;background:#1a1a1a;margin:0}"
     "ul{list-style:none;margin:0;padding:0}"
@@ -117,10 +120,12 @@ void handleRoot() {
       "<h1>matrix-onion-tracker</h1>"
       "<input type=radio name=view id=view-network checked>"
       "<input type=radio name=view id=view-coins>"
+      "<input type=radio name=view id=view-onions>"
       "<input type=radio name=view id=view-settings>"
       "<div class=tabs>"
       "<label for=view-network>Network</label>"
       "<label for=view-coins>Coins</label>"
+      "<label for=view-onions>Onions</label>"
       "<label for=view-settings>Settings</label>"
       "</div>";
 
@@ -210,6 +215,34 @@ void handleRoot() {
       "</form>"
       "</div>";
 
+  page += "<div class='panel panel-onions'>";
+  page += "<h2>Saved onion links</h2><ul>";
+  int on = OnionStore::count();
+  if (on == 0) page += "<li>(none)</li>";
+  for (int i = 0; i < on; i++) {
+    page += "<li>";
+    appendEscaped(page, OnionStore::label(i));
+    page += " (";
+    appendEscaped(page, OnionStore::url(i));
+    page += ") <form style='display:inline' method=POST action=/onion/delete>"
+            "<input type=hidden name=index value='" + String(i) +
+            "'><button type=submit>Delete</button></form></li>";
+  }
+  page += "</ul>";
+  page += "<h2>Add an onion link</h2>"
+          "<form method=POST action=/onion/add>"
+          "Label: <input name=label maxlength=31> "
+          "URL: <input name=url maxlength=255 required placeholder='http://...onion'><br>"
+          "<button type=submit>Save</button></form>";
+  page += "<h2>Checker API / feed</h2>"
+          "<form method=POST action=/onion/api>"
+          "Base URL: <input name=apiBase maxlength=255 value=\"";
+  appendEscaped(page, OnionStore::apiBase());
+  page += "\" placeholder='https://onion.live'>"
+          "<br><button type=submit>Save API</button></form>"
+          "<small>onion.live: listed sites only; local samples every 30 min. LessKYC/custom JSON APIs also supported.</small>";
+  page += "</div>";
+
   page += "<div class='panel panel-settings'>"
           "<h2>Display settings</h2>"
           "<form method=POST action=/settings>"
@@ -276,6 +309,25 @@ void handleCoinDelete() {
   server.send(303);
 }
 
+void handleOnionAdd() {
+  OnionStore::add(server.arg("label").c_str(), server.arg("url").c_str());
+  server.sendHeader("Location", "/");
+  server.send(303);
+}
+
+void handleOnionDelete() {
+  OnionStore::remove(server.arg("index").toInt());
+  server.sendHeader("Location", "/");
+  server.send(303);
+}
+
+void handleOnionApi() {
+  OnionStore::setApiBase(server.arg("apiBase").c_str());
+  server.sendHeader("Location", "/");
+  server.send(303);
+}
+
+
 void handleSettings() {
   if (server.hasArg("zone")) Clock::setZoneIndex(server.arg("zone").toInt());
   if (server.hasArg("brightness")) {
@@ -300,6 +352,9 @@ void ConfigPortal::begin() {
   server.on("/delete", HTTP_POST, handleDelete);
   server.on("/coin/add", HTTP_POST, handleCoinAdd);
   server.on("/coin/delete", HTTP_POST, handleCoinDelete);
+  server.on("/onion/add", HTTP_POST, handleOnionAdd);
+  server.on("/onion/delete", HTTP_POST, handleOnionDelete);
+  server.on("/onion/api", HTTP_POST, handleOnionApi);
   server.on("/settings", HTTP_POST, handleSettings);
   server.onNotFound(handleNotFound);
   server.begin();
