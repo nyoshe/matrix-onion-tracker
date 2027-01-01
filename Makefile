@@ -14,7 +14,7 @@ LIBS := \
 	"Adafruit GFX Library@1.13.0" \
 	"ArduinoJson@7.4.3"
 
-.PHONY: setup build upload monitor flash clean
+.PHONY: setup build compile-db upload monitor flash clean
 
 setup:
 	arduino-cli core update-index
@@ -23,6 +23,11 @@ setup:
 
 build:
 	arduino-cli compile --fqbn $(FQBN) --build-path $(BUILD) $(SKETCH)
+
+# Rewrite arduino-cli's compile database onto the real sources so clangd
+# (pi-lens LSP) can resolve ESP32/Arduino includes; see tools/gen-compile-db.py.
+compile-db: build
+	python3 tools/gen-compile-db.py
 
 upload: build
 	arduino-cli upload --fqbn $(FQBN) --port $(PORT) --input-dir $(BUILD) $(SKETCH)

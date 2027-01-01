@@ -1,0 +1,12 @@
+# matrix-onion-tracker gitleaks config.
+#
+# build/ holds generated ESP-IDF/arduino-cli artifacts (sdkconfig, .d/.o
+# files, the sketch copy), not source. sdkconfig carries stock ESP-IDF test
+# defaults -- e.g. CONFIG_TEST_EVENT_TRIGGER_ENABLE_KEY="00112233445566778899aabbccddeeff"
+# -- which trip the generic-api-key rule but are not credentials.
+
+[allowlist]
+description = "Generated build artifacts are not source and never committed."
+paths = [
+  '''^build/''',
+]
