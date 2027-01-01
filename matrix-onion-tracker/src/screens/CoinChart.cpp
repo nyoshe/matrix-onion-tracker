@@ -3,7 +3,7 @@
 
 #include "CandlestickScreen.h"
 
-// The registry has 32 slots; Time + Change and Onion Status use two of them.
+// Time + Change and onion graphs use additional registry slots.
 static_assert(MAX_TRACKED_COINS > 0 && MAX_TRACKED_COINS <= 30,
               "MAX_TRACKED_COINS must be between 1 and 30");
 

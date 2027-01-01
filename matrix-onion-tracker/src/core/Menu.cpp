@@ -29,7 +29,7 @@ constexpr Item kFontItems[] = {
     {"Clock", Kind::kFontClock},
     {"Graph", Kind::kFontGraph},
     {"Menu", Kind::kFontMenu},
-    {"Relay", Kind::kFontOnion},
+    {"Onion", Kind::kFontOnion},
     {"Back", Kind::kBack},  // up one level
 };
 
@@ -197,10 +197,33 @@ bool Menu::update(int steps, bool click) {
 
 namespace {
 
+void drawScreenPicker(Display& display, int ox) {
+  int count = (int)Screens::count();
+  if (count == 0) return;
+  int sel = clampInt(Nav::currentScreen(), 0, count - 1);
+  Fonts::Metrics fm = Fonts::use(display, Fonts::Target::kMenu);
+  int rowHeight = fm.height + 1;
+  int visibleRows = PANEL_HEIGHT / rowHeight;
+  int first = sel >= visibleRows ? sel - visibleRows + 1 : 0;
+  for (int i = first; i < first + visibleRows && i < count; i++) {
+    bool isSelected = (i == sel);
+    display.setTextColor(isSelected ? hueColor(0.12f) : 0xFFFF);
+    display.setCursor(1 + ox, 1 + (i - first) * rowHeight + fm.baselineDrop);
+    display.print(isSelected ? "> " : "  ");
+    display.print(Screens::get(i)->name());
+  }
+  Fonts::restore(display);
+}
+
+
 // The value-editing page, drawn `ox` pixels from its resting position.
 // The Network view draws itself at fixed coordinates, so it only appears once
 // it's settled (ox == 0) rather than sliding.
 void drawEditPage(Display& display, int ox) {
+  if (currentItem().kind == Kind::kScreen) {
+    drawScreenPicker(display, ox);
+    return;
+  }
   if (currentItem().kind == Kind::kNetwork) {
     if (ox == 0) NetworkView::draw(display);
     return;
