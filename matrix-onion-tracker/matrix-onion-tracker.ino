@@ -4,8 +4,8 @@
 // prices and .onion uptime over WiFi instead of listening to a mic.
 //
 // Each tracked coin (config portal, defaults to BTC/XMR) gets a real
-// candlestick chart; Onion Status still draws mock data (onion-uptime
-// polling isn't wired up yet). WiFi connects to a saved network
+// candlestick chart; onion links appear in one scrolling status list.
+// Polling uses a configurable checker API over WiFi. WiFi connects to a saved network
 // automatically, or falls back to an access point with a web config portal
 // to add one -- see README.md for the full reference.
 
@@ -21,6 +21,8 @@
 #include "src/core/Net.h"
 #include "src/core/NetworkStore.h"
 #include "src/core/PriceFeed.h"
+#include "src/core/OnionFeed.h"
+#include "src/core/OnionStore.h"
 #include "src/core/Screen.h"
 
 Display* display = nullptr;
@@ -88,8 +90,10 @@ void setup() {
   Clock::begin();
   Fonts::begin();
   CoinStore::begin();
+  OnionStore::begin();
   ConfigPortal::begin();
   PriceFeed::begin();
+  OnionFeed::begin();
 
   if (Screens::count() == 0) {
     Serial.println("No screens registered");
@@ -147,12 +151,12 @@ void loop() {
   else if (!Net::isConnected()) Net::draw(*display);
   else if (slideFrom >= 0) {
     float eased = 1.0f - (1.0f - slideT) * (1.0f - slideT);
-    int travel = (int)((1.0f - eased) * PANEL_WIDTH + 0.5f);  // px the new screen still has to go
-    display->setShiftX(-slideDir * (PANEL_WIDTH - travel));    // old screen leaving
+    int travel = (int)((1.0f - eased) * PANEL_HEIGHT + 0.5f);  // vertical px still to go
+    display->setShiftY(-slideDir * (PANEL_HEIGHT - travel));   // old screen leaving
     Screens::get(slideFrom)->draw(*display);
-    display->setShiftX(slideDir * travel);                     // new screen arriving
+    display->setShiftY(slideDir * travel);                      // new screen arriving
     Screens::get(cur)->draw(*display);
-    display->setShiftX(0);
+    display->setShiftY(0);
   } else Screens::get(cur)->draw(*display);
   display->flipDMABuffer();
 

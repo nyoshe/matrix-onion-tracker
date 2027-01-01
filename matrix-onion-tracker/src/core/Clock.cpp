@@ -39,8 +39,8 @@ void Clock::begin() {
   prefs.begin("clock", false);
   currentZone = prefs.getInt("zone", kDefaultZone);
   if (currentZone < 0 || currentZone >= kZoneCount) currentZone = kDefaultZone;
-  applyZone();
   configTime(0, 0, "pool.ntp.org", "time.cloudflare.com");
+  applyZone();
 }
 
 int Clock::zoneCount() { return kZoneCount; }
