@@ -29,6 +29,7 @@ constexpr int kGlyphH = 13;
 constexpr int kDigitPitch = kGlyphW + 1;
 constexpr int kColonW = 4;
 constexpr int kClockTop = 1;
+constexpr uint32_t kBlinkHalfPeriodMs = 500;  // colon on for 500ms, off for 500ms
 constexpr uint16_t kDigits[10][kGlyphH] = {
     {0x0FE, 0x1FF, 0x1C7, 0x1C7, 0x1C7, 0x1C7, 0x1C7, 0x1C7, 0x1C7, 0x1C7, 0x1C7, 0x1FF, 0x0FE},  // 0
     {0x038, 0x078, 0x0D8, 0x018, 0x018, 0x018, 0x018, 0x018, 0x018, 0x018, 0x018, 0x018, 0x018},  // 1
@@ -56,8 +57,10 @@ void drawClock(Display& display, const char* text, uint16_t color) {
   int x = PANEL_WIDTH - (4 * kDigitPitch - 1 + kColonW);
   for (const char* c = text; *c; c++) {
     if (*c == ':') {
-      display.fillRect(x + 1, kClockTop + 3, 2, 2, color);
-      display.fillRect(x + 1, kClockTop + 8, 2, 2, color);
+      if ((millis() / kBlinkHalfPeriodMs) % 2 == 0) {  // colon blinks 1Hz
+        display.fillRect(x + 1, kClockTop + 3, 2, 2, color);
+        display.fillRect(x + 1, kClockTop + 8, 2, 2, color);
+      }
       x += kColonW;
     } else if (*c == '-') {
       display.fillRect(x + 1, kClockTop + 5, kGlyphW - 2, 3, color);
@@ -95,7 +98,7 @@ class TimeCoinsScreen : public Screen {
     display.print(dayBuf);
     display.setCursor(0, kClockTop + 12);
     display.print(dateBuf);
-    Fonts::Metrics fm = Fonts::use(display);
+    Fonts::Metrics fm = Fonts::use(display, Fonts::Target::kClock);
     const int pitch = fm.height + kRowGap;
 
     int count = CoinStore::count();
@@ -159,5 +162,5 @@ class TimeCoinsScreen : public Screen {
   uint32_t pauseUntilMs_ = 0;
 };
 
-REGISTER_SCREEN(TimeCoinsScreen, 16);
+REGISTER_SCREEN(TimeCoinsScreen, 10 + MAX_TRACKED_COINS);
 

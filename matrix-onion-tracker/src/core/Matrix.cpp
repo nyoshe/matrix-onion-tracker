@@ -1,15 +1,18 @@
 #include "Matrix.h"
 
 #include <Fonts/TomThumb.h>
+#include <Preferences.h>
 
 #include "../config.h"
 
 namespace {
 Display* activeDisplay = nullptr;
 uint8_t currentBrightness = PANEL_BRIGHTNESS;
+Preferences prefs;
 }  // namespace
 
 Display& Matrix::begin() {
+  prefs.begin("matrix", false);
   HUB75_I2S_CFG::i2s_pins pins = {Pins::R1, Pins::G1, Pins::B1, Pins::R2, Pins::G2, Pins::B2,
                                   Pins::A,  Pins::B,  Pins::C,  Pins::D,  Pins::E,
                                   Pins::LAT, Pins::OE, Pins::CLK};
@@ -28,7 +31,8 @@ Display& Matrix::begin() {
   }
   activeDisplay = display;
   display->setFont(&TomThumb);
-  Matrix::setBrightness(PANEL_BRIGHTNESS);
+  currentBrightness = prefs.getUChar("brightness", PANEL_BRIGHTNESS);
+  display->setBrightness8(currentBrightness);
   display->clearScreen();
   return *display;
 }
@@ -36,6 +40,7 @@ Display& Matrix::begin() {
 void Matrix::setBrightness(uint8_t level) {
   currentBrightness = level;
   if (activeDisplay) activeDisplay->setBrightness8(level);
+  prefs.putUChar("brightness", level);
 }
 
 uint8_t Matrix::brightness() { return currentBrightness; }

@@ -3,7 +3,10 @@
 #include <DNSServer.h>
 #include <WebServer.h>
 
+#include "Clock.h"
 #include "CoinStore.h"
+#include "Fonts.h"
+#include "Matrix.h"
 #include "Net.h"
 #include "NetworkStore.h"
 #include "PriceFeed.h"
@@ -64,9 +67,9 @@ void appendUrlEncoded(String& out, const char* s) {
   }
 }
 
-// Tabs are two radio inputs + a CSS sibling selector -- no JS, so the page
+// Tabs are three radio inputs + a CSS sibling selector -- no JS, so the page
 // stays servable from an ESP32 with no extra requests. For this to work, the
-// radios, the ".tabs" nav and the two ".panel"s must all be direct siblings
+// radios, the ".tabs" nav and the three ".panel"s must all be direct siblings
 // in that order (general sibling selectors only look forward).
 const char kStyle[] =
     "*{box-sizing:border-box}"
@@ -79,10 +82,12 @@ const char kStyle[] =
     ".tabs label{padding:.5rem 1rem;cursor:pointer;color:#aaa;"
     "border-radius:.25rem .25rem 0 0}"
     "#view-network:checked ~ .tabs label[for=view-network],"
-    "#view-coins:checked ~ .tabs label[for=view-coins]{background:#222;color:#fff}"
+    "#view-coins:checked ~ .tabs label[for=view-coins],"
+    "#view-settings:checked ~ .tabs label[for=view-settings]{background:#222;color:#fff}"
     ".panel{display:none}"
     "#view-network:checked ~ .panel-network,"
-    "#view-coins:checked ~ .panel-coins{display:block}"
+    "#view-coins:checked ~ .panel-coins,"
+    "#view-settings:checked ~ .panel-settings{display:block}"
     ".status{padding:.5rem .75rem;border-radius:.25rem;background:#1a1a1a;margin:0}"
     "ul{list-style:none;margin:0;padding:0}"
     "li{display:flex;justify-content:space-between;align-items:center;gap:.5rem;"
@@ -90,7 +95,7 @@ const char kStyle[] =
     ".net-pick{display:flex;flex:1;justify-content:space-between;align-items:center;"
     "gap:.5rem;color:inherit;text-decoration:none}"
     ".net-pick:hover{color:#fff}"
-    "input:not([type]),input[type=password]{background:#1a1a1a;border:1px solid #333;"
+    "input:not([type]),input[type=password],input[type=number],select{background:#1a1a1a;border:1px solid #333;"
     "color:#eee;padding:.3rem .5rem;border-radius:.2rem}"
     "button{background:#2a6;border:none;color:#fff;padding:.3rem .7rem;"
     "border-radius:.2rem;cursor:pointer}"
@@ -112,9 +117,11 @@ void handleRoot() {
       "<h1>matrix-onion-tracker</h1>"
       "<input type=radio name=view id=view-network checked>"
       "<input type=radio name=view id=view-coins>"
+      "<input type=radio name=view id=view-settings>"
       "<div class=tabs>"
       "<label for=view-network>Network</label>"
       "<label for=view-coins>Coins</label>"
+      "<label for=view-settings>Settings</label>"
       "</div>";
 
   page += "<div class='panel panel-network'>";
@@ -201,8 +208,41 @@ void handleRoot() {
       "Symbol: <input name=symbol maxlength=5 placeholder=optional><br>"
       "<button type=submit>Save</button>"
       "</form>"
-      "</div>"
-      "</body></html>";
+      "</div>";
+
+  page += "<div class='panel panel-settings'>"
+          "<h2>Display settings</h2>"
+          "<form method=POST action=/settings>"
+          "Timezone: <select name=zone>";
+  for (int i = 0; i < Clock::zoneCount(); i++) {
+    page += "<option value='" + String(i) + "'";
+    if (i == Clock::zoneIndex()) page += " selected";
+    page += ">";
+    appendEscaped(page, Clock::zoneLabel(i));
+    page += "</option>";
+  }
+  page += "</select><br>"
+          "Brightness (0-255): <input type=number name=brightness min=0 max=255 required value='" +
+          String(Matrix::brightness()) + "'><br>";
+  for (int t = 0; t < Fonts::targetCount(); t++) {
+    Fonts::Target target = (Fonts::Target)t;
+    page += "<label>";
+    appendEscaped(page, Fonts::targetLabel(target));
+    page += " font: <select name='font_";
+    page += String(t);
+    page += "'>";
+    for (int i = 0; i < Fonts::count(); i++) {
+      page += "<option value='" + String(i) + "'";
+      if (i == Fonts::index(target)) page += " selected";
+      page += ">";
+      appendEscaped(page, Fonts::label(i));
+      page += "</option>";
+    }
+    page += "</select><br>";
+  }
+  page += "<button type=submit>Save settings</button>"
+          "</form></div>"
+          "</body></html>";
 
   server.send(200, "text/html", page);
 }
@@ -236,6 +276,22 @@ void handleCoinDelete() {
   server.send(303);
 }
 
+void handleSettings() {
+  if (server.hasArg("zone")) Clock::setZoneIndex(server.arg("zone").toInt());
+  if (server.hasArg("brightness")) {
+    int level = server.arg("brightness").toInt();
+    if (level >= 0 && level <= 255) Matrix::setBrightness((uint8_t)level);
+  }
+  for (int t = 0; t < Fonts::targetCount(); t++) {
+    String name = "font_" + String(t);
+    if (server.hasArg(name)) {
+      Fonts::setIndex((Fonts::Target)t, server.arg(name).toInt());
+    }
+  }
+  server.sendHeader("Location", "/");
+  server.send(303);
+}
+
 }  // namespace
 
 void ConfigPortal::begin() {
@@ -244,6 +300,7 @@ void ConfigPortal::begin() {
   server.on("/delete", HTTP_POST, handleDelete);
   server.on("/coin/add", HTTP_POST, handleCoinAdd);
   server.on("/coin/delete", HTTP_POST, handleCoinDelete);
+  server.on("/settings", HTTP_POST, handleSettings);
   server.onNotFound(handleNotFound);
   server.begin();
 }

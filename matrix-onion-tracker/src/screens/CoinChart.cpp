@@ -1,20 +1,36 @@
-// Hand-expanded REGISTER_SCREEN: that macro's default-constructed instance
-// can't carry a slot index, so each slot is spelled out below instead.
+#include <initializer_list>
+#include <utility>
 
 #include "CandlestickScreen.h"
 
-static_assert(MAX_TRACKED_COINS == 6, "update the slot list in this file to match");
+// The registry has 32 slots; Time + Change and Onion Status use two of them.
+static_assert(MAX_TRACKED_COINS > 0 && MAX_TRACKED_COINS <= 30,
+              "MAX_TRACKED_COINS must be between 1 and 30");
 
-CandlestickScreen Coin0Screen(0);
-CandlestickScreen Coin1Screen(1);
-CandlestickScreen Coin2Screen(2);
-CandlestickScreen Coin3Screen(3);
-CandlestickScreen Coin4Screen(4);
-CandlestickScreen Coin5Screen(5);
+namespace {
 
-static ScreenRegistrar Coin0Registrar(&Coin0Screen, 10);
-static ScreenRegistrar Coin1Registrar(&Coin1Screen, 11);
-static ScreenRegistrar Coin2Registrar(&Coin2Screen, 12);
-static ScreenRegistrar Coin3Registrar(&Coin3Screen, 13);
-static ScreenRegistrar Coin4Registrar(&Coin4Screen, 14);
-static ScreenRegistrar Coin5Registrar(&Coin5Screen, 15);
+template <size_t Slot>
+struct CoinChartRegistration {
+  CandlestickScreen screen;
+  ScreenRegistrar registrar;
+
+  CoinChartRegistration() : screen(Slot), registrar(&screen, 10 + Slot) {}
+
+  static CoinChartRegistration instance;
+};
+
+template <size_t Slot>
+CoinChartRegistration<Slot> CoinChartRegistration<Slot>::instance;
+
+template <size_t... Slots>
+bool registerCoinScreens(std::index_sequence<Slots...>) {
+  // Force one static registration per slot.
+  (void)std::initializer_list<int>{
+      (CoinChartRegistration<Slots>::instance, 0)...};
+  return true;
+}
+
+[[maybe_unused]] const bool coinScreensRegistered =
+    registerCoinScreens(std::make_index_sequence<MAX_TRACKED_COINS>{});
+
+}  // namespace

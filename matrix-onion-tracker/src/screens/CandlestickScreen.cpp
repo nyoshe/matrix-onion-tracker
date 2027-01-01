@@ -3,6 +3,7 @@
 #include <stdio.h>
 
 #include "../core/Color.h"
+#include "../core/Fonts.h"
 #include "../core/PriceFeed.h"
 
 namespace {
@@ -49,7 +50,7 @@ void CandlestickScreen::draw(Display& display) {
     }
   }
 
-  display.setTextSize(1);
+  Fonts::Metrics fm = Fonts::use(display, Fonts::Target::kGraph);
   display.setTextWrap(false);
 
   PriceFeed::Price price = PriceFeed::price(id);
@@ -78,7 +79,7 @@ void CandlestickScreen::draw(Display& display) {
     scrollX_ = (scrollX_ <= -(int)lineWidth) ? PANEL_WIDTH : scrollX_ - 1;
   }
 
-  display.setCursor(x, FONT_ASCENT);
+  display.setCursor(x, fm.baselineDrop);
   display.setTextColor(0xFFFF);
   display.print(symbol);
   display.print(' ');
@@ -89,4 +90,5 @@ void CandlestickScreen::draw(Display& display) {
     display.setTextColor(price.change24h >= 0 ? levelColor(0.0f) : levelColor(1.0f));
     display.print(changeBuf);
   }
+  Fonts::restore(display);
 }

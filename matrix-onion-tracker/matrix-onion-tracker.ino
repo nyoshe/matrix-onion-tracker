@@ -124,10 +124,36 @@ void loop() {
   // currently active screen (e.g. its chart slot), so reclamp before using it.
   if (Nav::currentScreen() >= (int)Screens::count()) Nav::selectScreen(0);
 
+  // Slide between screens when the active one changes with the menu closed.
+  static int shownScreen = -1;
+  static int slideFrom = -1;
+  static int slideDir = 1;
+  static uint32_t slideStartMs = 0;
+  int cur = Nav::currentScreen();
+  int screenCount = (int)Screens::count();
+  if (cur != shownScreen) {
+    if (!menuOpen && Net::isConnected() && shownScreen >= 0 && shownScreen < screenCount) {
+      slideFrom = shownScreen;
+      slideDir = ((cur - shownScreen + screenCount) % screenCount) * 2 <= screenCount ? 1 : -1;
+      slideStartMs = millis();
+    }
+    shownScreen = cur;
+  }
+  float slideT = slideFrom >= 0 ? (float)(millis() - slideStartMs) / SCREEN_SLIDE_MS : 1.0f;
+  if (menuOpen || slideT >= 1.0f || slideFrom >= screenCount) slideFrom = -1;
+
   display->fillScreen(0);
   if (menuOpen) Menu::draw(*display);
   else if (!Net::isConnected()) Net::draw(*display);
-  else Screens::get(Nav::currentScreen())->draw(*display);
+  else if (slideFrom >= 0) {
+    float eased = 1.0f - (1.0f - slideT) * (1.0f - slideT);
+    int travel = (int)((1.0f - eased) * PANEL_WIDTH + 0.5f);  // px the new screen still has to go
+    display->setShiftX(-slideDir * (PANEL_WIDTH - travel));    // old screen leaving
+    Screens::get(slideFrom)->draw(*display);
+    display->setShiftX(slideDir * travel);                     // new screen arriving
+    Screens::get(cur)->draw(*display);
+    display->setShiftX(0);
+  } else Screens::get(cur)->draw(*display);
   display->flipDMABuffer();
 
   measureRenderFps();

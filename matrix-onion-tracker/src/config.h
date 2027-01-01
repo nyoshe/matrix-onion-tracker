@@ -57,6 +57,7 @@ constexpr uint32_t AUTO_CYCLE_MS = 0;  // switch screen every N ms; 0 = off
 
 // ---- Menu (KY-040 rotary encoder) --------------------------------------------
 constexpr uint8_t MENU_BRIGHTNESS_STEP = 8;  // brightness change per detent
+constexpr uint32_t SCREEN_SLIDE_MS = 200;     // slide time when switching screens
 
 // ---- WiFi ---------------------------------------------------------------------
 constexpr uint32_t WIFI_PER_NETWORK_TIMEOUT_MS = 8000;  // before trying the next saved network
