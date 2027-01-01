@@ -8,9 +8,9 @@ uptime over WiFi instead of listening to a mic.
 
 **Status: partial.** WiFi connects to a saved network automatically, or
 starts an access point with a web config page to add one; that same page
-also manages which coins to chart. Each tracked coin gets a real candlestick
-chart from CoinGecko; Onion Status still draws hardcoded mock values --
-onion-uptime polling isn't wired up yet.
+also manages which coins and onion links to track. Each tracked coin gets a
+real candlestick chart from CoinGecko, and each saved onion link gets an
+uptime graph from a configurable checker API (see **Onion links** below).
 
 ## Build environment
 
@@ -87,7 +87,7 @@ SW, CLK and DT land on three consecutive rows of the left header (VN, 34, 35), s
 |---|---|---|
 | 0.. | *(coin)* Chart | One per tracked coin (up to `MAX_TRACKED_COINS`, 6 by default). Full-page candlestick chart (last ~24h, bucketed to 64 1px candles with no gap between them) with symbol/price/24h change scrolling on top. Bitcoin and Monero are tracked by default; add/remove coins from the config page |
 | *before last* | Time + Change | Current time (NTP-synced via `src/core/Clock`; timezone selectable in the menu's **Timezone** item, Eastern/NC by default) plus each tracked coin's 24h % change, green up / red down. Rows scroll vertically when there are more coins than fit; `--:--` until NTP syncs |
-| *last* | Onion Status | Small list of .onion service labels with an up/down dot each (mock data -- onion-uptime polling isn't wired up yet) |
+| *last* | Onion Overview | One scrolling list of all saved onion links (up to `MAX_ONION_LINKS`, 4 by default), with no separate per-link screens. Each link occupies one line with its label and latest `UP`, `DOWN`, or `--` status; long labels scroll horizontally and the list scrolls vertically when needed. Add/remove links and configure the checker API on the config page |
 
 A QR code for the config page, its URL as text, and the currently joined network live under the menu's **Network** item instead of in this rotation -- see **Menu** below.
 
@@ -97,11 +97,12 @@ A QR code for the config page, its URL as text, and the currently joined network
 
 Each candle is 1px wide with no gap to the next (`PriceFeed::kCandleCount`, `src/core/PriceFeed.h`, matches the panel's 64px width); the high-low shadow draws at quarter brightness under the full-brightness open-close body, and the price is yellow (the symbol and % change stay white/green/red). CoinGecko's keyless tier only ever returns ~48-50 raw 30min candles for a day, so the thinnest ~16 of the 64 repeat their nearest raw candle rather than showing unique data -- there's no keyless endpoint with finer granularity to fill that in for real.
 
+**Onion links:** managed on the config page's **Onions** tab and persisted by `src/core/OnionStore` (NVS). For a hosted setup with no local checker, the default is `https://onion.live`. `src/core/OnionFeed` uses onion.live's `/verify?link=...` lookup to find the listed site's `/status/<site>` page, matches the saved onion hostname in that page's address rows, and reads its Up/Down state. It polls onion.live every 5 min but appends one local sample every 30 min, so fetches don't inflate the graph. Only sites listed by onion.live are supported; unlisted or retired addresses remain waiting for data. The previous LessKYC default is migrated to onion.live once; LessKYC remains supported by setting **Checker API** to `https://lesskyc.com/q/status.json`. LessKYC's top-level `services` array is matched by onion hostname, and one local sample is appended whenever `last_checked` changes; repeated fetches of an unchanged check are not counted twice. The firmware retains 64 samples per URL and calculates cumulative uptime while the ESP32 is active. Other JSON APIs can still be used: the API base is appended with `?url=<URL-encoded onion URL>` (or `&url=` when it already has a query string), and may return `up` or `status` (`up`/`online`), optional `uptime`/`uptime_30d`, and optional `history` as an array of 0/1 samples. Without `history`, the firmware adds each result to its own rolling history. Poll/retry timing and the default link cap are in `src/config.h`; the optional self-hosted checker is described below.
 **Switching:** turn the KY-040 to move directly through the screens; press the board's **BOOT** button to go to the next one. Over serial (`make monitor`), send `n` for next, `p` for previous, `l` to list them, or `0`–`9` to pick one. Send `d` to print the measured render frame rate. To rotate through them automatically, set `AUTO_CYCLE_MS` in `src/config.h`.
 
 ## Menu (KY-040)
 
-While a screen is showing, turning the encoder switches directly between screens. Press it to open a small menu instead: **Screen**, **Brightness**, **Timezone**, **Coin font**, **Network**, **Back** (the list scrolls once it outgrows the panel). Turn to move the highlight, press to open that item. **Screen**, **Brightness**, **Timezone** and **Coin font** are editable values -- turn to change, press again to confirm and return to the list. **Timezone** cycles POSIX timezone rules (UTC, US Eastern/Central/Mountain/Pacific with DST, Central EU), persisted in NVS and applied to the Time + Change screen immediately (`src/core/Clock.cpp`). **Coin font** picks the font for the coin rows on Time + Change (Tom Thumb, Picopixel, Org 01, Tiny 3x3, built-in 5x7, all 5x7 or smaller), with a live preview while editing; persisted in NVS, and rows are 2-3 per screen depending on the font's height (`src/core/Fonts.cpp`, the list at the top of that file is where to add more). **Network** is a view, not a value: it shows a QR code for the config page's current URL (`Net::configUrl()`), the URL as scrolling text, and whichever network reaches it -- the AP's SSID before a network is joined, the joined network's name after. Turning does nothing there; press to return to the list. Selecting **Back** (or pressing while it's highlighted) closes the menu and returns to the active screen. State lives in `src/core/Menu.cpp`; the Network view's drawing is in `src/core/NetworkView.cpp` (not a `Screen`, so it still works before any screen is dispatched -- see **WiFi** below); the encoder itself is read in `src/core/Encoder.cpp`.
+While a screen is showing, turning the encoder switches directly between screens. Press it to open a small menu instead: **Screen**, **Brightness**, **Timezone**, **Font**, **Network**, **Back** (the list scrolls once it outgrows the panel). Turn to move the highlight, press to open that item. **Screen** opens a scrolling list of registered screens: turn to change the active screen and press to confirm and return to the list. **Brightness** and **Timezone** are editable values -- turn to change, press again to confirm and return to the list. **Timezone** cycles POSIX timezone rules (UTC, US Eastern/Central/Mountain/Pacific with DST, Central EU), persisted in NVS and applied to the Time + Change screen immediately (`src/core/Clock.cpp`). **Font** opens a submenu (**Clock**, **Graph**, **Menu**, **Onion**, **Back**; press **Back** to return one level) where each entry is an editable value that picks the font for the Time + Change coin rows, the coin chart headers, the menu itself and the onion graph headers (Tom Thumb, Picopixel, Org 01, Tiny 3x3, built-in 5x7, all 5x7 or smaller), with a live preview while editing; each is persisted in NVS and layouts follow the font's height (`src/core/Fonts.cpp`, the list at the top of that file is where to add more). **Network** is a view, not a value: it shows a QR code for the config page's current URL (`Net::configUrl()`), the URL as scrolling text, and whichever network reaches it -- the AP's SSID before a network is joined, the joined network's name after. Turning does nothing there; press to return to the list. Selecting **Back** (or pressing while it's highlighted) closes the menu and returns to the active screen. State lives in `src/core/Menu.cpp`; the Network view's drawing is in `src/core/NetworkView.cpp` (not a `Screen`, so it still works before any screen is dispatched -- see **WiFi** below); the encoder itself is read in `src/core/Encoder.cpp`.
 
 Without an encoder in hand, drive it over serial (`make monitor`): `<`/`>` turn, `c` clicks.
 
@@ -119,7 +120,7 @@ While the AP is active, `ConfigPortal` also runs a captive-portal DNS server (re
 
 The page lists saved networks with a **Delete** button each, and a form to add one by SSID and password. Adding a network saves it and immediately tries connecting to it, while keeping the access point up (dual AP+STA mode) so the page stays reachable if it fails. On success, the access point drops and the page is reachable at the new network's IP instead (printed over serial, and shown on the panel via the menu's **Network** item).
 
-The same page also lists tracked coins with a **Delete** button each, and a form to add one by CoinGecko id (optionally with a display symbol) -- see **Tracked coins** above. This is meant to keep growing with other settings later (tracked .onion sites), not just WiFi and coins -- see `src/core/ConfigPortal.cpp`.
+The same page also lists tracked coins and saved onion links with add/delete forms, plus a checker API base URL setting -- see **Tracked coins** and **Onion links** above.
 
 ## Project layout
 
@@ -141,6 +142,9 @@ matrix-onion-tracker/
     │   ├── Net.{h,cpp}                    tries saved networks, falls back to an AP
     │   ├── CoinStore.{h,cpp}              persisted list of tracked coins (NVS)
     │   ├── ConfigPortal.{h,cpp}           web page to add/remove networks/coins + captive-portal DNS/redirect
+    │   ├── Http.{h,cpp}                  serialized HTTP text/JSON requests for the onion feed
+    │   ├── OnionStore.{h,cpp}            persisted onion labels, URLs and API base (NVS)
+    │   ├── OnionFeed.{h,cpp}             background polling and 64-sample uptime history
     │   ├── PriceFeed.{h,cpp}              polls CoinGecko for each tracked coin's price + OHLC on a background task
     │   ├── Clock.{h,cpp}                  SNTP time sync + selectable timezone (NVS-persisted)
     │   ├── Fonts.{h,cpp}                  selectable coin-row font (NVS-persisted)
@@ -149,18 +153,32 @@ matrix-onion-tracker/
         ├── CandlestickScreen.{h,cpp}       chart+overlay draw logic for one CoinStore slot
         ├── CoinChart.cpp                   registers MAX_TRACKED_COINS chart slots
         ├── TimeCoins.cpp                  clock + per-coin 24h change rows, scrolls when crowded
-        └── OnionStatus.cpp                 mock onion-service status list
+        └── OnionStatus.cpp                 registers one uptime graph per saved onion link
 ```
 
 ## Editor / LSP setup
 
 arduino-cli's own `build/compile_commands.json` indexes its preprocessed `build/sketch/` copies, so clangd can't match real sources and misparses the whole tree. Run `make compile-db` after building: `tools/gen-compile-db.py` rewrites the database onto the real files and adds the flags host clang needs for ESP32 headers (`-m32`, `-D__XTENSA__`, `-nostdinc`, toolchain includes). Two host-side quirks it works around: Nix's clangd wrapper injects glibc/gcc include paths even under `-nostdinc` (under `-m32` that dies on the absent `gnu/stubs-32.h`; `tools/lsp-shim/` shadows it), and the Xtensa-only flags (`-mlongcalls` & co.) are dropped. The generated `compile_commands.json` is gitignored.
 
-## What's not implemented yet
+## Onion checker
 
-- Checking real .onion link availability (needs a Tor-capable proxy somewhere the ESP32 can reach, since the chip itself can't speak the Tor protocol)
-- Any kind of polling, caching or error/timeout handling for onion-checking once it exists
-- Any config page content beyond WiFi networks and tracked coins (the planned .onion sites setting)
+The ESP32 cannot speak the Tor protocol itself, so point the firmware at an
+external JSON API or run the included checker on a host that can reach Tor.
+With Tor's SOCKS proxy listening on `127.0.0.1:9050`, run:
+
+```sh
+cd onion-checker
+uv run --with 'requests[socks]' onion_checker.py
+```
+
+Then set the config page's **Checker API** base to
+`http://<checker-host>:8080/check`. `TOR_SOCKS_HOST`, `TOR_SOCKS_PORT`,
+`CHECKER_HOST`, `CHECKER_PORT`, and `CHECK_TIMEOUT_SECONDS` customize the
+checker. It returns `up`, `status`, `http_code`, `uptime`, and `history`;
+any HTTP response counts as reachable, while connection/Tor errors count as
+down. The firmware currently disables HTTPS certificate verification for
+external APIs, so use a trusted network or add certificate pinning/CA handling
+before exposing it to an untrusted network.
 
 ## Adding a screen
 
